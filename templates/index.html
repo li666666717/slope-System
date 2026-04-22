@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>监测点位地图</title>
+    <!-- 高德地图API -->
+    <script type="text/javascript" src="https://webapi.amap.com/maps?v=2.0&key=a486e4ebc8c407255710b9aa620f22fc"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", sans-serif;
+        }
+
+        body {
+            background: #f5f7fa;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #2c5282, #1a365d);
+            color: white;
+            padding: 15px 20px;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .container {
+            display: flex;
+            height: calc(100vh - 70px);
+            padding: 15px;
+            gap: 15px;
+        }
+
+        /* 地图容器 */
+        #mapContainer {
+            flex: 1;
+            border-radius: 10px;
+            box-shadow: 0 3px 15px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        /* 侧边面板 */
+        .info-panel {
+            width: 380px;
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 3px 15px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            overflow-y: auto;
+        }
+
+        .panel-title {
+            font-size: 18px;
+            color: #2d3748;
+            border-left: 4px solid #0d6efd;
+            padding-left: 10px;
+            margin-bottom: 10px;
+        }
+
+        .info-item {
+            padding: 12px;
+            background: #f7fafc;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+
+        .info-label {
+            font-weight: bold;
+            color: #4a5568;
+            margin-right: 8px;
+        }
+
+        .info-value {
+            color: #2d3748;
+            font-size: 16px;
+        }
+
+        /* 按钮 */
+        .btn {
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+            transition: 0.3s;
+            margin-bottom: 5px;
+            font-weight: 500;
+        }
+
+        .btn-save {
+            background: #16a34a;
+            color: white;
+        }
+        .btn-save:hover {
+            background: #15803d;
+        }
+
+        .btn-clear {
+            background: #ef4444;
+            color: white;
+        }
+        .btn-clear:hover {
+            background: #dc2626;
+        }
+
+        /* 点位列表 */
+        .point-list {
+            margin-top: 10px;
+            max-height: 260px;
+            overflow-y: auto;
+            border-top: 1px solid #eee;
+            padding-top: 10px;
+        }
+        .point-item {
+            padding: 10px;
+            background: #f8fafc;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+        .point-item .title {
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+        .point-item .btns {
+            display: flex;
+            gap: 5px;
+            margin-top: 6px;
+        }
+        .point-item .mini-btn {
+            padding: 4px 8px;
+            font-size: 12px;
+            border-radius: 4px;
+            border: none;
+            cursor: pointer;
+        }
+        .mini-btn.goto {
+            background: #3b82f6;
+            color: white;
+        }
+        .mini-btn.eval {
+            background: #10b981;
+            color: white;
+        }
+        .mini-btn.del {
+            background: #f87171;
+            color: white;
+        }
+        .empty-tip {
+            text-align: center;
+            color: #94a3b8;
+            padding: 10px;
+            font-size: 14px;
+        }
+        /* 新增评估结果样式 */
+        .eval-result {
+            margin-top: 6px;
+            padding: 6px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        .eval-result.low {
+            background: #d1fae5;
+            color: #065f46;
+        }
+        .eval-result.medium {
+            background: #fff3cd;
+            color: #92400e;
+        }
+        .eval-result.high {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+        .eval-params {
+            font-size: 11px;
+            color: #64748b;
+            margin-top: 4px;
+            max-height: 80px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h2>监测点位地图</h2>
+    </div>
+
+    <div class="container">
+        <!-- 地图 -->
+        <div id="mapContainer"></div>
+
+        <!-- 信息面板 -->
+        <div class="info-panel">
+            <div>
+                <h3 class="panel-title">当前点位坐标</h3>
+                <div class="info-item">
+                    <span class="info-label">经度：</span>
+                    <span id="longitude" class="info-value">--</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">纬度：</span>
+                    <span id="latitude" class="info-value">--</span>
+                </div>
+
+                <button class="btn btn-save" onclick="saveCurrentPoint()" id="saveBtn" disabled>
+                    保存当前点位
+                </button>
+            </div>
+
+            <div>
+                <h3 class="panel-title">已保存监测点位</h3>
+                <div class="point-list" id="pointList">
+                    <div class="empty-tip">暂无保存的点位</div>
+                </div>
+            </div>
+
+            <button class="btn btn-clear" onclick="clearAll()">清空所有标记与记录</button>
+        </div>
+    </div>
+
+    <script>
+        // 地图
+        let map = null;
+        let markers = [];
+        let pointList = [];
+        let currentPoint = null;
+
+        window.onload = function() {
+            map = new AMap.Map('mapContainer', {
+                zoom: 12,
+                center: [103.83, 30.89],
+                resizeEnable: true
+            });
+
+            // 从本地存储加载点位数据
+            loadPointsFromLocalStorage();
+            // 从本地存储加载评估数据并关联
+            loadEvalDataToPoints();
+
+            // 点击地图获取坐标
+            map.on('click', function(e) {
+                let lng = e.lnglat.lng;
+                let lat = e.lnglat.lat;
+
+                currentPoint = { lng: lng, lat: lat };
+
+                // 显示坐标
+                document.getElementById('longitude').innerText = lng.toFixed(6);
+                document.getElementById('latitude').innerText = lat.toFixed(6);
+                document.getElementById('saveBtn').disabled = false;
+
+                // 添加标记
+                addMarker(lng, lat);
+            });
+        }
+
+        // 保存点位
+        function saveCurrentPoint() {
+            if (!currentPoint) return;
+
+            let exist = pointList.some(p => 
+                p.lng.toFixed(5) === currentPoint.lng.toFixed(5) &&
+                p.lat.toFixed(5) === currentPoint.lat.toFixed(5)
+            );
+            if (exist) {
+                alert("该点位已保存！");
+                return;
+            }
+
+            // 扩展点位数据结构，增加评估相关字段
+            pointList.push({
+                ...currentPoint,
+                evalData: null, // 评估参数
+                evalResult: null, // 评估结果
+                evalAdvice: null // AI建议
+            });
+            // 保存到本地存储
+            savePointsToLocalStorage();
+            renderPointList();
+            alert("保存成功！");
+        }
+
+        // 渲染列表
+        function renderPointList() {
+            let el = document.getElementById('pointList');
+            if (pointList.length === 0) {
+                el.innerHTML = '<div class="empty-tip">暂无保存的点位</div>';
+                return;
+            }
+
+            let html = '';
+            pointList.forEach((item, i) => {
+                // 评估结果样式类
+                let resultClass = '';
+                let resultText = '未评估';
+                if (item.evalResult) {
+                    if (item.evalResult.includes('低风险')) {
+                        resultClass = 'low';
+                    } else if (item.evalResult.includes('中风险')) {
+                        resultClass = 'medium';
+                    } else if (item.evalResult.includes('高风险')) {
+                        resultClass = 'high';
+                    }
+                    resultText = item.evalResult;
+                }
+
+                // 评估参数拼接
+                let paramsHtml = '';
+                if (item.evalData) {
+                    paramsHtml = `<div class="eval-params">
+                        高度：${item.evalData.height}m | 坡度：${item.evalData.angle}° | 降雨量：${item.evalData.rainfall}mm<br>
+                        黏聚力：${item.evalData.cohesion}kPa | 内摩擦角：${item.evalData.friction}° | 密度：${item.evalData.density}g/cm³<br>
+                        位移：${item.evalData.displacement}mm | 支护：${item.evalData.support === '1' ? '有' : '无'}
+                    </div>`;
+                }
+
+                // AI建议
+                let adviceHtml = item.evalAdvice ? `<div style="font-size:11px;color:#0d47a1;margin-top:4px">💡${item.evalAdvice}</div>` : '';
+
+                html += `
+                <div class="point-item">
+                    <div class="title">监测点 ${i+1}</div>
+                    <div>经度：${item.lng.toFixed(6)}</div>
+                    <div>纬度：${item.lat.toFixed(6)}</div>
+                    <div class="eval-result ${resultClass}">风险评估：${resultText}</div>
+                    ${paramsHtml}
+                    ${adviceHtml}
+                    <div class="btns">
+                        <button class="mini-btn goto" onclick="gotoPoint(${i})">定位</button>
+                        <button class="mini-btn eval" onclick="goToEvalWithPoint(${i})">风险评估</button>
+                        <button class="mini-btn del" onclick="deletePoint(${i})">删除</button>
+                    </div>
+                </div>`;
+            });
+            el.innerHTML = html;
+        }
+
+        // 跳转到边坡风险评估系统页面（带点位参数）
+        function goToEvalWithPoint(index) {
+            const point = pointList[index];
+            // 存储当前要评估的点位索引
+            localStorage.setItem('currentEvalPointIndex', index);
+            // 拼接URL参数传递经纬度
+            const url = `/山体滑坡风险智能评估系统.html?lng=${point.lng.toFixed(6)}&lat=${point.lat.toFixed(6)}`;
+            window.location.href = url;
+        }
+
+        // 定位到点
+        function gotoPoint(index) {
+            let p = pointList[index];
+            map.setCenter([p.lng, p.lat]);
+            map.setZoom(15);
+        }
+
+        // 删除点
+        function deletePoint(index) {
+            if (!confirm("确定删除？")) return;
+            pointList.splice(index, 1);
+            // 更新本地存储
+            savePointsToLocalStorage();
+            renderPointList();
+        }
+
+        // 清空所有
+        function clearAll() {
+            if (!confirm("确定清空全部？")) return;
+            markers.forEach(m => m.remove());
+            markers = [];
+            pointList = [];
+            // 清空本地存储
+            localStorage.removeItem('slopePoints');
+            localStorage.removeItem('slopeEvalData');
+            renderPointList();
+
+            document.getElementById('longitude').innerText = "--";
+            document.getElementById('latitude').innerText = "--";
+            document.getElementById('saveBtn').disabled = true;
+            currentPoint = null;
+        }
+
+        // 添加地图标记
+        function addMarker(lng, lat) {
+            let marker = new AMap.Marker({
+                position: [lng, lat],
+                icon: "https://webapi.amap.com/theme/v1/markers/colors/blue.png",
+                offset: new AMap.Pixel(-10, -34)
+            });
+            marker.addTo(map);
+            markers.push(marker);
+        }
+
+        // 从本地存储加载点位
+        function loadPointsFromLocalStorage() {
+            const savedPoints = localStorage.getItem('slopePoints');
+            if (savedPoints) {
+                pointList = JSON.parse(savedPoints);
+                // 重新渲染标记
+                pointList.forEach(p => addMarker(p.lng, p.lat));
+                renderPointList();
+            }
+        }
+
+        // 保存点位到本地存储
+        function savePointsToLocalStorage() {
+            localStorage.setItem('slopePoints', JSON.stringify(pointList));
+        }
+
+        // 加载评估数据并关联到对应点位
+        function loadEvalDataToPoints() {
+            const evalData = localStorage.getItem('slopeEvalData');
+            if (!evalData) return;
+
+            const evalObj = JSON.parse(evalData);
+            // 找到对应经纬度的点位
+            const targetPoint = pointList.find(p => 
+                p.lng.toFixed(6) === evalObj.lng && 
+                p.lat.toFixed(6) === evalObj.lat
+            );
+            if (targetPoint) {
+                targetPoint.evalData = evalObj.params;
+                targetPoint.evalResult = evalObj.result;
+                targetPoint.evalAdvice = evalObj.advice;
+                // 保存更新后的点位
+                savePointsToLocalStorage();
+            }
+        }
+    </script>
+</body>
+</html>
